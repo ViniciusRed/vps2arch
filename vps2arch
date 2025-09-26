@@ -17,16 +17,16 @@ set -e
 
 # Gathering informations about actual environment.
 if command -v wget >/dev/null 2>&1; then
-	_download() { wget -O- "$@" ; }
+	_download() { wget -O- "$@"; }
 elif command -v curl >/dev/null 2>&1; then
-	_download() { curl -fL "$@" ; }
+	_download() { curl -fL "$@"; }
 else
 	echo "This script needs curl or wget" >&2
 	exit 2
 fi
 
 if ! command -v zstd >/dev/null 2>&1; then
-	_download "https://people.redhat.com/~tredaell/zstd" > /usr/bin/zstd
+	_download "https://people.redhat.com/~tredaell/zstd" >/usr/bin/zstd
 	chmod +x /usr/bin/zstd
 fi
 
@@ -37,7 +37,7 @@ get_worldwide_mirrors() {
 cpu_type=$(uname -m)
 
 is_openvz() { [ -d /proc/vz ] && [ ! -d /proc/bc ]; }
-is_lxc() { grep -aqw container=lxc /proc/1/environ ; }
+is_lxc() { grep -aqw container=lxc /proc/1/environ; }
 
 download() {
 	_download_path="$1" _download_x=
@@ -49,9 +49,9 @@ download() {
 }
 
 download_and_extract_bootstrap() {
-	download iso/latest/sha256sums.txt | grep -F "$cpu_type.tar.zst" > "sha256sums.txt"
-	read -r _ _download_and_extract_bootstrap_filename < "sha256sums.txt"
-	download "iso/latest/$_download_and_extract_bootstrap_filename" > "$_download_and_extract_bootstrap_filename"
+	download iso/latest/sha256sums.txt | grep -F "$cpu_type.tar.zst" >"sha256sums.txt"
+	read -r _ _download_and_extract_bootstrap_filename <"sha256sums.txt"
+	download "iso/latest/$_download_and_extract_bootstrap_filename" >"$_download_and_extract_bootstrap_filename"
 	grep -v archlinux-bootstrap-x86_64.tar.zst sha256sums.txt | sha256sum -c || exit 1
 	zstd -d -c "$_download_and_extract_bootstrap_filename" | tar -xpf -
 	rm -f "$_download_and_extract_bootstrap_filename"
@@ -84,7 +84,7 @@ chroot_exec() {
 configure_chroot() {
 	for _configure_chroot_m in $mirrors; do
 		echo "Server = $_configure_chroot_m/\$repo/os/\$arch"
-	done >> "/root.$cpu_type/etc/pacman.d/mirrorlist"
+	done >>"/root.$cpu_type/etc/pacman.d/mirrorlist"
 	# Install and initialize haveged if needed
 	if ! is_openvz && ! pidof haveged >/dev/null; then
 		# Disable signature check, install and launch haveged and re-enable signature checks.
@@ -100,7 +100,7 @@ configure_chroot() {
 }
 
 save_root_pass() {
-	grep '^root:' /etc/shadow > "/root.$cpu_type/root.passwd"
+	grep '^root:' /etc/shadow >"/root.$cpu_type/root.passwd"
 	chmod 0600 "/root.$cpu_type/root.passwd"
 }
 
@@ -131,7 +131,7 @@ install_packages() {
 	[ "$network" = "netctl" ] && set -- "$@" netctl
 	while read -r _ mountpoint filesystem _; do
 		[ "$mountpoint" = "/" ] && [ "$filesystem" = "xfs" ] && packages="$packages xfsprogs"
-	done < /proc/mounts
+	done </proc/mounts
 	# Black magic!
 	"$ld_so" --library-path "/root.$cpu_type/usr/lib" \
 		"/root.$cpu_type/usr/bin/chroot" "/root.$cpu_type" /usr/bin/pacstrap -M /mnt "$@"
@@ -144,7 +144,7 @@ restore_root_pass() {
 		echo "root:vps2arch" | chpasswd
 	else
 		sed -i '/^root:/d' /etc/shadow
-		cat "/root.$cpu_type/root.passwd" >> /etc/shadow
+		cat "/root.$cpu_type/root.passwd" >>/etc/shadow
 	fi
 }
 
@@ -175,7 +175,7 @@ configure_bootloader() {
 
 	if [ "$bootloader" = "grub" ]; then
 		# If you are still using eth* as interface name, disable "strange" ifnames
-		grep -q '^[[:space:]]*eth' /proc/net/dev && \
+		grep -q '^[[:space:]]*eth' /proc/net/dev &&
 			sed -i.bak 's/GRUB_CMDLINE_LINUX_DEFAULT="/&net.ifnames=0 /' /etc/default/grub
 
 		# Disable "graphic" terminal output
@@ -188,8 +188,8 @@ configure_bootloader() {
 		for _configure_bootloader_root_dev in $_configure_bootloader_root_dev; do
 			_configure_bootloader_tmp=$(lsblk -npsro TYPE,NAME "$_configure_bootloader_root_dev" | awk '($1 == "disk") { print $2}')
 			case " $_configure_bootloader_root_devs " in
-			*" $_configure_bootloader_tmp "*) 	;;
-			*)		_configure_bootloader_root_devs="${_configure_bootloader_root_devs:+$_configure_bootloader_root_devs }$_configure_bootloader_tmp"	;;
+			*" $_configure_bootloader_tmp "*) ;;
+			*) _configure_bootloader_root_devs="${_configure_bootloader_root_devs:+$_configure_bootloader_root_devs }$_configure_bootloader_tmp" ;;
 			esac
 		done
 		case $_configure_bootloader_uefi in
@@ -202,7 +202,7 @@ configure_bootloader() {
 			grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=GRUB
 			;;
 		esac
-		grub-mkconfig > /boot/grub/grub.cfg
+		grub-mkconfig >/boot/grub/grub.cfg
 	elif [ "$bootloader" = "syslinux" ]; then
 		# If you are still using eth* as interface name, disable "strange" ifnames
 		grep -q '^[[:space:]]*eth' /proc/net/dev && tmp="net.ifnames=0"
@@ -222,7 +222,7 @@ configure_network() {
 		$(awk '$2 == "00000000" { ip = strtonum(sprintf("0x%s", $3));
 			printf ("%s\t%d.%d.%d.%d", $1,
 			rshift(and(ip,0x000000ff),00), rshift(and(ip,0x0000ff00),08),
-			rshift(and(ip,0x00ff0000),16), rshift(and(ip,0xff000000),24)) ; exit }' < /proc/net/route)
+			rshift(and(ip,0x00ff0000),16), rshift(and(ip,0xff000000),24)) ; exit }' </proc/net/route)
 	EOF
 
 	set -- "$(ip addr show dev "$_configure_network_dev" | awk '($1 == "inet") { print $2 }')"
@@ -230,7 +230,7 @@ configure_network() {
 
 	# FIXME Not supported for "P2P" interfaces, such as venet, yet
 	if [ "$network" = "systemd-networkd" ]; then
-		cat > /etc/systemd/network/default.network <<-EOF
+		cat >/etc/systemd/network/default.network <<-EOF
 			[Match]
 			Name=$_configure_network_dev
 
@@ -239,10 +239,10 @@ configure_network() {
 		EOF
 		for _configure_network_ip in $_configure_network_ip; do
 			echo "Address=$_configure_network_ip"
-		done >> /etc/systemd/network/default.network
+		done >>/etc/systemd/network/default.network
 		systemctl enable systemd-networkd
 	elif [ "$network" = "netctl" ]; then
-		cat > /etc/netctl/default <<-EOF
+		cat >/etc/netctl/default <<-EOF
 			Interface=$_configure_network_dev
 			Connection=ethernet
 			IP=static
@@ -252,7 +252,7 @@ configure_network() {
 			echo 'Routes=(0.0.0.0/0)'
 		else
 			echo "Gateway=$_configure_network_gateway"
-		fi >> /etc/netctl/default
+		fi >>/etc/netctl/default
 		netctl enable default
 	fi
 
@@ -268,16 +268,16 @@ finalize() {
 
 	# Enable SSH login for user root (#3)
 	sed -i '/^#PermitRootLogin\s/s/.*/&\nPermitRootLogin yes/' /etc/ssh/sshd_config
-	
+
 	# Run reflector to get updated mirrors
-	
+
 	cat <<-EOF
-	
-		Reflector: Rating the 35 most recently synced HTTPS servers, sorting them by download speed
-		
+
+		Reflector: selecting 10 most recently synchronized mirrors with a score of at least 130
+
 	EOF
-	
-	reflector -l 35 -p https --sort rate --save /etc/pacman.d/mirrorlist
+
+	reflector --verbose --score 130 -l 130 -f 10 --sort rate --save /etc/pacman.d/mirrorlist
 
 	cat <<-EOF
 		Hi,
@@ -344,7 +344,6 @@ done
 shift $((OPTIND - 1))
 
 [ -z "$mirrors" ] && mirrors=$(get_worldwide_mirrors)
-
 
 if is_openvz; then
 	bootloader=none
